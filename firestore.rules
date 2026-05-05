@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helpers
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Check if user is staff or admin
+    function isStaff() { 
+      return isSignedIn() && (
+        request.auth.token.email == 'gudalatrimurthulu5@gmail.com' ||
+        (exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role in ['staff', 'admin'])
+      );
+    }
+    function isAdmin() { 
+      return isSignedIn() && (
+        request.auth.token.email == 'gudalatrimurthulu5@gmail.com' ||
+        (exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Profiles
+    match /profiles/{userId} {
+      function isValidProfile(data) {
+        return data.uid == request.auth.uid &&
+               data.role in ['customer', 'staff', 'admin'];
+      }
+
+      allow get: if isSignedIn() && (request.auth.uid == userId || isStaff());
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Menu
+    match /menu/{itemId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || isStaff());
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (isStaff() || (resource.data.customerId == request.auth.uid && request.resource.data.status == 'cancelled'));
+      allow delete: if isAdmin();
+    }
+  }
+}

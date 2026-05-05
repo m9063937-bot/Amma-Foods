@@ -1,0 +1,6 @@
+{
+  "name": "Amma Foods - Authentic Tradition",
+  "description": "Authentic home-style food ordering platform inspired by Sathibabu Annaya's traditional recipes.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": []
+}
