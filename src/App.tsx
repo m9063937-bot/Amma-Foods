@@ -154,7 +154,13 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
   };
-  const signOut = () => firebaseSignOut(auth);
+  const signOut = async () => {
+    await firebaseSignOut(auth);
+    // Force clear local storage and refresh to ensure clean state
+    localStorage.clear();
+    sessionStorage.clear();
+    window.location.reload();
+  };
 
   return (
     <AuthContext.Provider value={{ user, profile, loading, signIn, signOut }}>
@@ -190,11 +196,19 @@ const services = {
     });
   },
   getOrders: (role: string, uid: string, callback: (orders: Order[]) => void) => {
+    // Remove server-side ordering to ensure documents with pending server timestamps are not excluded
     let q = (role === 'staff' || role === 'admin') 
-      ? query(collection(db, 'orders'), orderBy('createdAt', 'desc'))
-      : query(collection(db, 'orders'), where('customerId', '==', uid), orderBy('createdAt', 'desc'));
+      ? query(collection(db, 'orders'))
+      : query(collection(db, 'orders'), where('customerId', '==', uid));
+    
     return onSnapshot(q, (snap) => {
-      callback(snap.docs.map(d => ({ id: d.id, ...d.data() } as Order)));
+      const orders = snap.docs.map(d => ({ id: d.id, ...d.data() } as Order));
+      // Sort client-side instead
+      callback(orders.sort((a, b) => {
+        const timeA = a.createdAt?.seconds || Date.now() / 1000;
+        const timeB = b.createdAt?.seconds || Date.now() / 1000;
+        return timeB - timeA;
+      }));
     });
   },
   updateOrderStatus: async (id: string, status: OrderStatus) => {
@@ -1080,55 +1094,75 @@ function CustomerView({ isCartOpen, setIsCartOpen, onCartUpdate, showHistoryOver
             <span className="text-[10px] uppercase font-black tracking-[0.3em] text-primary">Traditional Heritage Kitchen</span>
           </motion.div>
           
-          {/* Fixed heading for mobile overflow */}
-          <h1 className="text-4xl md:text-6xl lg:text-8xl font-black mb-6 tracking-tighter leading-[0.9] text-slate-900 break-words">
+          {/* Refined heading for mobile - balanced size and spacing */}
+          <h1 className="text-4xl md:text-7xl lg:text-8xl font-black mb-4 tracking-tighter leading-[0.95] text-slate-900 break-words px-4 lg:px-0">
             Taste of <br />
             <span className="text-primary italic">Generations.</span>
           </h1>
           
-          <p className="text-slate-400 text-base md:text-xl max-w-xl font-medium mb-10">
+          <p className="text-slate-400 text-sm md:text-xl max-w-xl font-medium mb-10 leading-relaxed px-5 lg:px-0">
             Sathibabu's curated recipes, delivered village-fresh to your modern doorstep.
           </p>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 mb-8 px-5 lg:px-0">
               <div className="relative group flex-1">
-                <div className="absolute inset-y-0 left-5 flex items-center pointer-events-none text-slate-300 group-focus-within:text-primary transition-colors">
-                  <Search size={18} />
+                <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-slate-300 group-focus-within:text-primary transition-colors">
+                  <Search size={16} />
                 </div>
                 <input 
                   type="text" 
-                  placeholder="Search cravings..." 
+                  placeholder="Search flavors..." 
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-white border-2 border-slate-100 rounded-2xl py-4 pl-14 pr-6 font-bold text-slate-900 focus:outline-none focus:border-primary transition-all shadow-sm text-sm" 
+                  className="w-full bg-white border-2 border-slate-100 rounded-2xl py-3.5 pl-12 pr-4 font-bold text-slate-900 focus:outline-none focus:border-primary transition-all shadow-sm text-xs" 
                 />
               </div>
               
-              {/* Menu shortcut button */}
+              {/* Menu shortcut button - ensured correct scrolling */}
               <button 
                 onClick={() => {
                   const firstCategory = categories[0];
                   if (firstCategory) {
                     const el = document.getElementById(`section-${firstCategory}`);
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (el) {
+                      const offset = 120;
+                      const bodyRect = document.body.getBoundingClientRect().top;
+                      const elementRect = el.getBoundingClientRect().top;
+                      const elementPosition = elementRect - bodyRect;
+                      const offsetPosition = elementPosition - offset;
+                      window.scrollTo({
+                        top: offsetPosition,
+                        behavior: 'smooth'
+                      });
+                    }
                   }
                 }}
-                className="p-4 bg-primary text-white rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all flex items-center justify-center shrink-0"
+                className="p-3.5 bg-primary text-white rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all flex items-center justify-center shrink-0"
               >
-                <UtensilsCrossed size={18} />
+                <UtensilsCrossed size={16} />
               </button>
             </div>
             
-            {/* Optimized categories list */}
-            <div id="categories-list" className="flex gap-2 overflow-x-auto pb-4 no-scrollbar -mx-6 px-6 md:mx-0 md:px-0 scroll-smooth">
+            {/* Optimized categories list - fixed padding and mobile scrolling */}
+            <div id="categories-list" className="flex gap-2 overflow-x-auto pb-4 no-scrollbar px-4 lg:px-0 scroll-smooth mb-10 border-b border-slate-50">
               {categories.map(cat => (
                 <button 
                   key={cat} 
                   onClick={() => {
                     const el = document.getElementById(`section-${cat}`);
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (el) {
+                      const offset = 120;
+                      const bodyRect = document.body.getBoundingClientRect().top;
+                      const elementRect = el.getBoundingClientRect().top;
+                      const elementPosition = elementRect - bodyRect;
+                      const offsetPosition = elementPosition - offset;
+                      window.scrollTo({
+                        top: offsetPosition,
+                        behavior: 'smooth'
+                      });
+                    }
                   }}
-                  className={cn("px-5 py-3 rounded-xl font-black text-[9px] uppercase tracking-widest whitespace-nowrap transition-all border border-slate-100 bg-white text-slate-400 hover:bg-slate-50")}
+                  className={cn("px-4 py-2.5 rounded-xl font-black text-[9px] uppercase tracking-widest whitespace-nowrap transition-all border border-slate-100 bg-white text-slate-400 hover:bg-slate-50 active:scale-95")}
                 >
                   {cat}
                 </button>
